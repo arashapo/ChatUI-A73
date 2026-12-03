@@ -2,6 +2,8 @@ package com.example.chatui.ui
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -45,6 +47,7 @@ fun ChatScreen() {
     var workspace by remember { mutableStateOf("$TERMUX_HOME/projects") }
     var input by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("برای شروع، اجرای AlphaCode در Termux را بزنید.") }
+    var showPermissionSettings by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val bridge = remember {
         AlphaCodeBridge(
@@ -87,7 +90,10 @@ fun ChatScreen() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) launchAlphaCode()
-        else status = "مجوز اجرای دستور در Termux داده نشد. از تنظیمات برنامه مجوز RUN_COMMAND را فعال کنید."
+        else {
+            showPermissionSettings = true
+            status = "مجوز اجرا فعال نیست. در تنظیمات ChatUI-A73 مجوز Run commands in Termux environment را فعال کنید."
+        }
     }
 
     val runAlphaCodeClick: () -> Unit = {
@@ -124,6 +130,17 @@ fun ChatScreen() {
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
         ) { Text("اجرای AlphaCode در Termux و اتصال") }
+        if (showPermissionSettings) {
+            OutlinedButton(
+                onClick = {
+                    val settingsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    }
+                    context.startActivity(settingsIntent)
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            ) { Text("باز کردن تنظیمات مجوز برنامه", color = Color.White) }
+        }
         OutlinedButton(
             onClick = { bridge.connect(server, workspace) },
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
