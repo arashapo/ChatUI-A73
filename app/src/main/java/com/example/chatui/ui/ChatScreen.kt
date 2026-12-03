@@ -48,6 +48,7 @@ fun ChatScreen() {
     var showPermissionSettings by remember { mutableStateOf(false) }
     var settingsExpanded by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
+    val chatListState = rememberLazyListState()
     val bridge = remember {
         AlphaCodeBridge(
             onState = { status = it },
@@ -59,6 +60,11 @@ fun ChatScreen() {
         )
     }
     DisposableEffect(Unit) { onDispose { bridge.close() } }
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
+        if (messages.isNotEmpty()) {
+            chatListState.animateScrollToItem(messages.lastIndex)
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) { delay(1200); bridge.pollStatus() }
     }
@@ -164,7 +170,11 @@ fun ChatScreen() {
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Color(0xFF343744))
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(
+            state = chatListState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             items(messages) { msg ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (msg.user) Arrangement.End else Arrangement.Start) {
                     Surface(color = if (msg.user) Color(0xFF263746) else panel, shape = RoundedCornerShape(18.dp)) {
