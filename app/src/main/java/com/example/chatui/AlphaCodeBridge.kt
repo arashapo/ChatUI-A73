@@ -5,9 +5,11 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import android.os.Handler
+import android.os.Looper
 
 /** Authenticated native client for AlphaCode's localhost GUI bridge. */
-class AlphaCodeBridge(private val onState: (String) -> Unit, private val onReply: (String, Boolean) -> Unit) {
+class AlphaCodeBridge(private val onState: (String) -> Unit, private val onReply: (String, Boolean) -> Unit) {\n    private val main = Handler(Looper.getMainLooper())\n    private fun state(message: String) = main.post { onState(message) }\n    private fun reply(message: String, streaming: Boolean) = main.post { onReply(message, streaming) }
     private val client = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
     private var socket: WebSocket? = null
     private var baseUrl = "http://127.0.0.1:19731"
