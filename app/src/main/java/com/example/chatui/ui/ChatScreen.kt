@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ fun ChatScreen() {
     var server by remember { mutableStateOf("http://127.0.0.1:19731") }
     var workspace by remember { mutableStateOf("$TERMUX_HOME/projects") }
     var input by remember { mutableStateOf("") }
+    var isBusy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("برای شروع، اجرای AlphaCode در Termux را بزنید.") }
     var showPermissionSettings by remember { mutableStateOf(false) }
     var settingsExpanded by remember { mutableStateOf(false) }
@@ -52,6 +54,7 @@ fun ChatScreen() {
     val bridge = remember {
         AlphaCodeBridge(
             onState = { status = it },
+            onBusy = { isBusy = it },
             onReply = { text, _ ->
                 val last = messages.lastOrNull()
                 if (last != null && !last.user) messages[messages.lastIndex] = ChatMessage(false, text)
@@ -189,14 +192,27 @@ fun ChatScreen() {
                 modifier = Modifier.weight(1f), placeholder = { Text("پیام خود را بنویسید…") },
                 maxLines = 5, colors = fieldColors()
             )
-            IconButton(onClick = {
-                val text = input.trim()
-                if (text.isNotEmpty()) {
-                    messages.add(ChatMessage(true, text))
-                    bridge.sendPrompt(text)
-                    input = ""
-                }
-            }) { Icon(Icons.Default.Send, contentDescription = "ارسال", tint = accent) }
+            IconButton(
+                onClick = {
+                    if (isBusy) {
+                        bridge.cancel()
+                    } else {
+                        val text = input.trim()
+                        if (text.isNotEmpty()) {
+                            messages.add(ChatMessage(true, text))
+                            bridge.sendPrompt(text)
+                            input = ""
+                        }
+                    }
+                },
+                enabled = isBusy || input.isNotBlank()
+            ) {
+                Icon(
+                    imageVector = if (isBusy) Icons.Default.Stop else Icons.Default.Send,
+                    contentDescription = if (isBusy) "توقف عملیات" else "ارسال",
+                    tint = if (isBusy) Color(0xFFFF6B6B) else accent
+                )
+            }
         }
     }
 }
