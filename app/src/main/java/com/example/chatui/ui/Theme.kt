@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.LocalTextStyle
 import com.example.chatui.R
 
 /** رابط فارسی راست‌به‌چپ. برای چیدمان انگلیسی false کن. */
@@ -81,8 +83,11 @@ fun ChatUITheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
         lightColorScheme(primary = c.accent, background = c.background, surface = c.background,
             onBackground = c.text, onSurface = c.text)
     }
-    CompositionLocalProvider(LocalChatColors provides c) {
-        MaterialTheme(colorScheme = scheme, typography = androidx.compose.material3.Typography(defaultFontFamily = VazirmatnFontFamily), content = content)
+    CompositionLocalProvider(
+        LocalChatColors provides c,
+        LocalTextStyle provides TextStyle(fontFamily = VazirmatnFontFamily),
+    ) {
+        MaterialTheme(colorScheme = scheme, content = content)
     }
 }
 
