@@ -27,7 +27,7 @@ fun AppRoot(dark: Boolean = true) {
 @Composable
 fun ChatScreen() {
     var server by remember { mutableStateOf("http://127.0.0.1:19731") }
-    var workspace by remember { mutableStateOf("/data/data/com.termux/files/home") }
+    var workspace by remember { mutableStateOf("/data/data/com.termux/files/home/projects") }
     var input by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("ابتدا AlphaCode را در Termux اجرا کنید.") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
