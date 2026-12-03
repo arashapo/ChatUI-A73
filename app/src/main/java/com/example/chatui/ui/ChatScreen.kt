@@ -47,7 +47,7 @@ fun ChatScreen() {
     var workspace by remember { mutableStateOf("$TERMUX_HOME/projects") }
     var input by remember { mutableStateOf("") }
     var isBusy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("برای شروع، اجرای AlphaCode در Termux را بزنید.") }
+    var status by remember { mutableStateOf("اگر AlphaCode در Termux روشن است، اتصال را بزنید.") }
     var showPermissionSettings by remember { mutableStateOf(false) }
     var settingsExpanded by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
@@ -123,6 +123,11 @@ fun ChatScreen() {
             Text("AlphaCode", color = accent, fontSize = 14.sp)
         }
         Text(status, color = accent, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+        Button(
+            onClick = { bridge.connect(server, workspace) },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
+        ) { Text("اتصال به AlphaCode") }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
