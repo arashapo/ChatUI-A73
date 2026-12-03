@@ -1,5 +1,9 @@
 package com.example.chatui.ui
 
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,12 +16,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.chatui.AlphaCodeBridge
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private data class ChatMessage(val user: Boolean, val text: String)
+
+private const val TERMUX_RUN_PERMISSION = "com.termux.permission.RUN_COMMAND"
+private const val TERMUX_RUN_ACTION = "com.termux.RUN_COMMAND"
+private const val TERMUX_RUN_SERVICE = "com.termux.app.RunCommandService"
+private const val TERMUX_HOME = "/data/data/com.termux/files/home"
+private const val ALPHACODE_BINARY = "$TERMUX_HOME/alphacode/alphacode"
 
 @Composable
 fun AppRoot(dark: Boolean = true) {
@@ -26,15 +39,17 @@ fun AppRoot(dark: Boolean = true) {
 
 @Composable
 fun ChatScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var server by remember { mutableStateOf("http://127.0.0.1:19731") }
-    var workspace by remember { mutableStateOf("/data/data/com.termux/files/home/projects") }
+    var workspace by remember { mutableStateOf("$TERMUX_HOME/projects") }
     var input by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("ابتدا AlphaCode را در Termux اجرا کنید.") }
+    var status by remember { mutableStateOf("برای شروع، اجرای AlphaCode در Termux را بزنید.") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val bridge = remember {
         AlphaCodeBridge(
             onState = { status = it },
-            onReply = { text, streaming ->
+            onReply = { text, _ ->
                 val last = messages.lastOrNull()
                 if (last != null && !last.user) messages[messages.lastIndex] = ChatMessage(false, text)
                 else messages.add(ChatMessage(false, text))
@@ -44,6 +59,43 @@ fun ChatScreen() {
     DisposableEffect(Unit) { onDispose { bridge.close() } }
     LaunchedEffect(Unit) {
         while (true) { delay(1200); bridge.pollStatus() }
+    }
+
+    val launchAlphaCode = {
+        try {
+            val intent = Intent(TERMUX_RUN_ACTION).apply {
+                setClassName("com.termux", TERMUX_RUN_SERVICE)
+                putExtra("com.termux.RUN_COMMAND_PATH", ALPHACODE_BINARY)
+                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("gui", "--web"))
+                putExtra("com.termux.RUN_COMMAND_WORKDIR", workspace.trim())
+                putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+                putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Start AlphaCode GUI")
+                putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", "Start the local AlphaCode GUI bridge for ChatUI-A73")
+            }
+            context.startService(intent)
+            status = "درخواست اجرای AlphaCode ارسال شد؛ در حال آماده‌سازی اتصال…"
+            scope.launch {
+                delay(5000)
+                bridge.connect(server, workspace)
+            }
+        } catch (e: Exception) {
+            status = "اجرای Termux ناموفق بود: ${e.message ?: "برنامه Termux را بررسی کنید."}"
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchAlphaCode()
+        else status = "مجوز اجرای دستور در Termux داده نشد. از تنظیمات برنامه مجوز RUN_COMMAND را فعال کنید."
+    }
+
+    val runAlphaCodeClick = {
+        if (ContextCompat.checkSelfPermission(context, TERMUX_RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            launchAlphaCode()
+        } else {
+            permissionLauncher.launch(TERMUX_RUN_PERMISSION)
+        }
     }
 
     val bg = Color(0xFF101116)
@@ -68,10 +120,14 @@ fun ChatScreen() {
             colors = fieldColors()
         )
         Button(
-            onClick = { bridge.connect(server, workspace) },
+            onClick = runAlphaCodeClick,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
-        ) { Text("اتصال به AlphaCode") }
+        ) { Text("اجرای AlphaCode در Termux و اتصال") }
+        OutlinedButton(
+            onClick = { bridge.connect(server, workspace) },
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+        ) { Text("فقط اتصال (اگر سرور روشن است)", color = Color.White) }
         HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Color(0xFF343744))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(messages) { msg ->
