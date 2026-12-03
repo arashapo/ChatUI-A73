@@ -61,7 +61,7 @@ fun ChatScreen() {
         while (true) { delay(1200); bridge.pollStatus() }
     }
 
-    val launchAlphaCode = {
+    val launchAlphaCode: () -> Unit = {
         try {
             val intent = Intent(TERMUX_RUN_ACTION).apply {
                 setClassName("com.termux", TERMUX_RUN_SERVICE)
@@ -90,7 +90,7 @@ fun ChatScreen() {
         else status = "مجوز اجرای دستور در Termux داده نشد. از تنظیمات برنامه مجوز RUN_COMMAND را فعال کنید."
     }
 
-    val runAlphaCodeClick = {
+    val runAlphaCodeClick: () -> Unit = {
         if (ContextCompat.checkSelfPermission(context, TERMUX_RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
             launchAlphaCode()
         } else {
