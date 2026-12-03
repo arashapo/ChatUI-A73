@@ -4,8 +4,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -86,21 +84,19 @@ fun ChatScreen() {
         }
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) launchAlphaCode()
-        else {
-            showPermissionSettings = true
-            status = "مجوز اجرا فعال نیست. در تنظیمات ChatUI-A73 مجوز Run commands in Termux environment را فعال کنید."
+    val openPermissionSettings: () -> Unit = {
+        val settingsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
         }
+        context.startActivity(settingsIntent)
     }
 
     val runAlphaCodeClick: () -> Unit = {
         if (ContextCompat.checkSelfPermission(context, TERMUX_RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
             launchAlphaCode()
         } else {
-            permissionLauncher.launch(TERMUX_RUN_PERMISSION)
+            showPermissionSettings = true
+            status = "ابتدا مجوز را برای ChatUI-A73 فعال کنید: اطلاعات برنامه ← مجوزها ← مجوزهای اضافی ← اجرای فرمان‌ها در محیط Termux"
         }
     }
 
@@ -131,16 +127,16 @@ fun ChatScreen() {
             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
         ) { Text("اجرای AlphaCode در Termux و اتصال") }
         if (showPermissionSettings) {
-            OutlinedButton(
-                onClick = {
-                    val settingsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                    }
-                    context.startActivity(settingsIntent)
-                },
+            Text(
+                "در تنظیمات بازشده، وارد «مجوزها» و سپس «مجوزهای اضافی» شوید و گزینه «اجرای فرمان‌ها در محیط Termux» را برای ChatUI-A73 فعال کنید. این مجوز مربوط به ChatUI-A73 است، نه خود Termux.",
+                color = Color.LightGray, fontSize = 12.sp, lineHeight = 18.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-            ) { Text("باز کردن تنظیمات مجوز برنامه", color = Color.White) }
+            )
         }
+        OutlinedButton(
+            onClick = openPermissionSettings,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+        ) { Text("باز کردن تنظیمات و فعال‌سازی مجوز Termux", color = Color.White) }
         OutlinedButton(
             onClick = { bridge.connect(server, workspace) },
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
