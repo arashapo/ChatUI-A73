@@ -2,6 +2,13 @@
 
 Native Jetpack Compose chat frontend for the AlphaCode Android/Termux GUI bridge.
 
+## Persian typography
+
+- Bundles Vazirmatn Regular, Medium, and Bold locally in the APK; no internet download is needed at runtime.
+- Applies Vazirmatn as the app-wide Compose default font family.
+- Includes the SIL Open Font License 1.1 at `app/src/main/res/font/OFL-Vazirmatn.txt`.
+- Font source: [Vazirmatn](https://github.com/rastikerdar/vazirmatn), version v33.003.
+
 ## Current integration
 
 - Native Compose chat screen (not an echo/demo response).
