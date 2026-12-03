@@ -46,6 +46,7 @@ fun ChatScreen() {
     var input by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("برای شروع، اجرای AlphaCode در Termux را بزنید.") }
     var showPermissionSettings by remember { mutableStateOf(false) }
+    var settingsExpanded by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val bridge = remember {
         AlphaCodeBridge(
@@ -96,6 +97,7 @@ fun ChatScreen() {
             launchAlphaCode()
         } else {
             showPermissionSettings = true
+            settingsExpanded = true
             status = "ابتدا مجوز را برای ChatUI-A73 فعال کنید: اطلاعات برنامه ← مجوزها ← مجوزهای اضافی ← اجرای فرمان‌ها در محیط Termux"
         }
     }
@@ -111,36 +113,56 @@ fun ChatScreen() {
             Text("AlphaCode", color = accent, fontSize = 14.sp)
         }
         Text(status, color = accent, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
-        OutlinedTextField(
-            value = server, onValueChange = { server = it }, singleLine = true,
-            label = { Text("آدرس پل ارتباطی") }, modifier = Modifier.fillMaxWidth(),
-            colors = fieldColors()
-        )
-        OutlinedTextField(
-            value = workspace, onValueChange = { workspace = it }, singleLine = true,
-            label = { Text("مسیر پوشه پروژه در Termux") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            colors = fieldColors()
-        )
-        Button(
-            onClick = runAlphaCodeClick,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
-        ) { Text("اجرای AlphaCode در Termux و اتصال") }
-        if (showPermissionSettings) {
-            Text(
-                "در تنظیمات بازشده، وارد «مجوزها» و سپس «مجوزهای اضافی» شوید و گزینه «اجرای فرمان‌ها در محیط Termux» را برای ChatUI-A73 فعال کنید. این مجوز مربوط به ChatUI-A73 است، نه خود Termux.",
-                color = Color.LightGray, fontSize = 12.sp, lineHeight = 18.sp,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { settingsExpanded = !settingsExpanded }) {
+                Text(if (settingsExpanded) "بستن تنظیمات  ▴" else "⚙ تنظیمات  ▾", color = accent)
+            }
         }
-        OutlinedButton(
-            onClick = openPermissionSettings,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-        ) { Text("باز کردن تنظیمات و فعال‌سازی مجوز Termux", color = Color.White) }
-        OutlinedButton(
-            onClick = { bridge.connect(server, workspace) },
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-        ) { Text("فقط اتصال (اگر سرور روشن است)", color = Color.White) }
+        if (settingsExpanded) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = panel,
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                    OutlinedTextField(
+                        value = server, onValueChange = { server = it }, singleLine = true,
+                        label = { Text("آدرس پل ارتباطی") }, modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors()
+                    )
+                    OutlinedTextField(
+                        value = workspace, onValueChange = { workspace = it }, singleLine = true,
+                        label = { Text("مسیر پوشه پروژه در Termux") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        colors = fieldColors()
+                    )
+                    Button(
+                        onClick = runAlphaCodeClick,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
+                    ) { Text("اجرای AlphaCode در Termux و اتصال") }
+                    if (showPermissionSettings) {
+                        Text(
+                            "در تنظیمات بازشده، وارد «مجوزها» و سپس «مجوزهای اضافی» شوید و گزینه «اجرای فرمان‌ها در محیط Termux» را برای ChatUI-A73 فعال کنید. این مجوز مربوط به ChatUI-A73 است، نه خود Termux.",
+                            color = Color.LightGray, fontSize = 12.sp, lineHeight = 18.sp,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = openPermissionSettings,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    ) { Text("باز کردن تنظیمات و فعال‌سازی مجوز Termux", color = Color.White) }
+                    OutlinedButton(
+                        onClick = { bridge.connect(server, workspace) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                    ) { Text("فقط اتصال (اگر سرور روشن است)", color = Color.White) }
+                }
+            }
+        }
         HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Color(0xFF343744))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(messages) { msg ->
