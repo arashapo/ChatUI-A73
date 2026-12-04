@@ -106,7 +106,6 @@ class AlphaCodeBridge(
             putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
             putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", pendingIntent)
-            putExtra("com.termux.RUN_COMMAND_LABEL", "ChatUI - AlphaCode")
         }
 
         try {
