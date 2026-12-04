@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.chatui.AlphaCodeBridge
@@ -29,7 +28,6 @@ fun AppRoot(dark: Boolean = true) {
 
 @Composable
 fun ChatScreen() {
-    val context = LocalContext.current
     var server by remember { mutableStateOf("http://127.0.0.1:19731") }
     var workspace by remember { mutableStateOf("/data/data/com.termux/files/home/projects") }
     var input by remember { mutableStateOf("") }
