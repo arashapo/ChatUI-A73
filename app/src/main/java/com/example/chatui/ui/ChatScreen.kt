@@ -1,9 +1,5 @@
 package com.example.chatui.ui
 
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,18 +17,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.example.chatui.AlphaCodeBridge
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private data class ChatMessage(val user: Boolean, val text: String)
-
-private const val TERMUX_RUN_PERMISSION = "com.termux.permission.RUN_COMMAND"
-private const val TERMUX_RUN_ACTION = "com.termux.RUN_COMMAND"
-private const val TERMUX_RUN_SERVICE = "com.termux.app.RunCommandService"
-private const val TERMUX_HOME = "/data/data/com.termux/files/home"
-private const val ALPHACODE_BINARY = "$TERMUX_HOME/alphacode/alphacode"
 
 @Composable
 fun AppRoot(dark: Boolean = true) {
@@ -42,13 +30,11 @@ fun AppRoot(dark: Boolean = true) {
 @Composable
 fun ChatScreen() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var server by remember { mutableStateOf("http://127.0.0.1:19731") }
-    var workspace by remember { mutableStateOf("$TERMUX_HOME/projects") }
+    var workspace by remember { mutableStateOf("/data/data/com.termux/files/home/projects") }
     var input by remember { mutableStateOf("") }
     var isBusy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("اگر AlphaCode در Termux روشن است، اتصال را بزنید.") }
-    var showPermissionSettings by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("ابتدا AlphaCode را در Termux اجرا کنید؛ سپس اتصال را بزنید.") }
     var settingsExpanded by remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val chatListState = rememberLazyListState()
@@ -65,51 +51,10 @@ fun ChatScreen() {
     }
     DisposableEffect(Unit) { onDispose { bridge.close() } }
     LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
-        if (messages.isNotEmpty()) {
-            chatListState.animateScrollToItem(messages.lastIndex)
-        }
+        if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
     }
     LaunchedEffect(Unit) {
         while (true) { delay(1200); bridge.pollStatus() }
-    }
-
-    val launchAlphaCode: () -> Unit = {
-        try {
-            val intent = Intent(TERMUX_RUN_ACTION).apply {
-                setClassName("com.termux", TERMUX_RUN_SERVICE)
-                putExtra("com.termux.RUN_COMMAND_PATH", ALPHACODE_BINARY)
-                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("gui", "--web"))
-                putExtra("com.termux.RUN_COMMAND_WORKDIR", workspace.trim())
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
-                putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Start AlphaCode GUI")
-                putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", "Start the local AlphaCode GUI bridge for ChatUI-A73")
-            }
-            context.startService(intent)
-            status = "درخواست اجرای AlphaCode ارسال شد؛ در حال آماده‌سازی اتصال…"
-            scope.launch {
-                delay(5000)
-                bridge.connect(server, workspace)
-            }
-        } catch (e: Exception) {
-            status = "اجرای Termux ناموفق بود: ${e.message ?: "برنامه Termux را بررسی کنید."}"
-        }
-    }
-
-    val openPermissionSettings: () -> Unit = {
-        val settingsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.parse("package:${context.packageName}")
-        }
-        context.startActivity(settingsIntent)
-    }
-
-    val runAlphaCodeClick: () -> Unit = {
-        if (ContextCompat.checkSelfPermission(context, TERMUX_RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
-            launchAlphaCode()
-        } else {
-            showPermissionSettings = true
-            settingsExpanded = true
-            status = "ابتدا مجوز را برای ChatUI-A73 فعال کنید: اطلاعات برنامه ← مجوزها ← مجوزهای اضافی ← اجرای فرمان‌ها در محیط Termux"
-        }
     }
 
     val bg = Color(0xFF101116)
@@ -155,26 +100,10 @@ fun ChatScreen() {
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         colors = fieldColors()
                     )
-                    Button(
-                        onClick = runAlphaCodeClick,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
-                    ) { Text("اجرای AlphaCode در Termux و اتصال") }
-                    if (showPermissionSettings) {
-                        Text(
-                            "در تنظیمات بازشده، وارد «مجوزها» و سپس «مجوزهای اضافی» شوید و گزینه «اجرای فرمان‌ها در محیط Termux» را برای ChatUI-A73 فعال کنید. این مجوز مربوط به ChatUI-A73 است، نه خود Termux.",
-                            color = Color.LightGray, fontSize = 12.sp, lineHeight = 18.sp,
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = openPermissionSettings,
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                    ) { Text("باز کردن تنظیمات و فعال‌سازی مجوز Termux", color = Color.White) }
                     OutlinedButton(
                         onClick = { bridge.connect(server, workspace) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                    ) { Text("فقط اتصال (اگر سرور روشن است)", color = Color.White) }
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) { Text("اتصال مجدد", color = Color.White) }
                 }
             }
         }
