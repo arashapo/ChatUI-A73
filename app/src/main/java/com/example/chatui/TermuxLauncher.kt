@@ -21,14 +21,12 @@ object TermuxLauncher {
                 "com.termux.RUN_COMMAND_ARGUMENTS",
                 arrayOf(
                     "-lc",
-                    "if ! curl -fsS --max-time 1 http://127.0.0.1:19731/config >/dev/null 2>&1; then " +
+                    "if ! (echo > /dev/tcp/127.0.0.1/19731) 2>/dev/null; then " +
                         "cd \"\$HOME/alphacode\" && exec ./alphacode gui --web; fi"
                 )
             )
             putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-            putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Start AlphaCode")
-            putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", "Starts the installed AlphaCode local chat service.")
         }
 
         return try {
