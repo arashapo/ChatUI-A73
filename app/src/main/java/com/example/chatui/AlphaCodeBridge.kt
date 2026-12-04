@@ -81,11 +81,11 @@ class AlphaCodeBridge(
 
         val termuxBinary = "/data/data/com.termux/files/usr/bin/bash"
         val script = """
-            printf '%s\n' "$$" > "$HOME/.chatui-alphacode.pid"
-            if [ -n "$2" ]; then
-              exec "$HOME/alphacode/alphacode" --resume "$2" run --json "$1"
+            printf '%s\\n' "${'$'}${'$'}" > "${'$'}HOME/.chatui-alphacode.pid"
+            if [ -n "${'$'}2" ]; then
+              exec "${'$'}HOME/alphacode/alphacode" --resume "${'$'}2" run --json "${'$'}1"
             else
-              exec "$HOME/alphacode/alphacode" run --json "$1"
+              exec "${'$'}HOME/alphacode/alphacode" run --json "${'$'}1"
             fi
         """.trimIndent()
 
