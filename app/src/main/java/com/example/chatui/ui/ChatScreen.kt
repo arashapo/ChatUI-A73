@@ -14,9 +14,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.chatui.AlphaCodeBridge
+import com.example.chatui.TermuxLauncher
 import kotlinx.coroutines.delay
 
 private data class ChatMessage(val user: Boolean, val text: String)
@@ -28,12 +30,11 @@ fun AppRoot(dark: Boolean = true) {
 
 @Composable
 fun ChatScreen() {
-    var server by remember { mutableStateOf("http://127.0.0.1:19731") }
-    var workspace by remember { mutableStateOf("/data/data/com.termux/files/home/projects") }
+    val context = LocalContext.current
+    val workspace = "/data/data/com.termux/files/home"
     var input by remember { mutableStateOf("") }
     var isBusy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("ابتدا AlphaCode را در Termux اجرا کنید؛ سپس اتصال را بزنید.") }
-    var settingsExpanded by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("در حال راه‌اندازی AlphaCode در Termux…") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val chatListState = rememberLazyListState()
     val bridge = remember {
@@ -47,89 +48,77 @@ fun ChatScreen() {
             }
         )
     }
+
     DisposableEffect(Unit) { onDispose { bridge.close() } }
+
+    LaunchedEffect(Unit) {
+        val launchError = TermuxLauncher.startAlphaCode(context)
+        if (launchError != null) status = launchError
+        else bridge.connect("http://127.0.0.1:19731", workspace)
+    }
+
     LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
     }
+
     LaunchedEffect(Unit) {
-        while (true) { delay(1200); bridge.pollStatus() }
+        while (true) {
+            delay(1200)
+            bridge.pollStatus()
+        }
     }
 
     val bg = Color(0xFF101116)
     val panel = Color(0xFF1D2029)
     val accent = Color(0xFF20C8E8)
+
     Column(
-        Modifier.fillMaxSize().background(bg).statusBarsPadding().navigationBarsPadding().imePadding().padding(12.dp)
+        Modifier.fillMaxSize().background(bg).statusBarsPadding()
+            .navigationBarsPadding().imePadding().padding(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("ChatUI-A73", color = Color.White, fontSize = 21.sp, modifier = Modifier.weight(1f))
             Text("AlphaCode", color = accent, fontSize = 14.sp)
         }
         Text(status, color = accent, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
-        Button(
-            onClick = { bridge.connect(server, workspace) },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.Black)
-        ) { Text("اتصال به AlphaCode") }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = { settingsExpanded = !settingsExpanded }) {
-                Text(if (settingsExpanded) "بستن تنظیمات  ▴" else "⚙ تنظیمات  ▾", color = accent)
-            }
-        }
-        if (settingsExpanded) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = panel,
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                    OutlinedTextField(
-                        value = server, onValueChange = { server = it }, singleLine = true,
-                        label = { Text("آدرس پل ارتباطی") }, modifier = Modifier.fillMaxWidth(),
-                        colors = fieldColors()
-                    )
-                    OutlinedTextField(
-                        value = workspace, onValueChange = { workspace = it }, singleLine = true,
-                        label = { Text("مسیر پوشه پروژه در Termux") },
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        colors = fieldColors()
-                    )
-                    OutlinedButton(
-                        onClick = { bridge.connect(server, workspace) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                    ) { Text("اتصال مجدد", color = Color.White) }
-                }
-            }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Color(0xFF343744))
+        HorizontalDivider(Modifier.padding(bottom = 10.dp), color = Color(0xFF343744))
+
         LazyColumn(
             state = chatListState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(messages) { msg ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (msg.user) Arrangement.End else Arrangement.Start) {
-                    Surface(color = if (msg.user) Color(0xFF263746) else panel, shape = RoundedCornerShape(18.dp)) {
-                        Text(msg.text, color = Color.White, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.widthIn(max = 320.dp).padding(14.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (msg.user) Arrangement.End else Arrangement.Start
+                ) {
+                    Surface(
+                        color = if (msg.user) Color(0xFF263746) else panel,
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Text(
+                            msg.text, color = Color.White, fontSize = 15.sp, lineHeight = 23.sp,
+                            modifier = Modifier.widthIn(max = 320.dp).padding(14.dp)
+                        )
                     }
                 }
             }
         }
+
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                value = input, onValueChange = { input = it },
-                modifier = Modifier.weight(1f), placeholder = { Text("پیام خود را بنویسید…") },
-                maxLines = 5, colors = fieldColors()
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("پیام خود را بنویسید…") },
+                maxLines = 5,
+                colors = fieldColors()
             )
             IconButton(
                 onClick = {
-                    if (isBusy) {
-                        bridge.cancel()
-                    } else {
+                    if (isBusy) bridge.cancel()
+                    else {
                         val text = input.trim()
                         if (text.isNotEmpty()) {
                             messages.add(ChatMessage(true, text))
