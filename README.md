@@ -1,58 +1,24 @@
 # ChatUI-A73
 
-Native Jetpack Compose chat frontend for the AlphaCode Android/Termux GUI bridge.
+رابط چت بومی اندروید برای اجرای AlphaCode نصب‌شده در Termux.
 
-## Persian typography
+## رفتار برنامه
+- با بازشدن ChatUI، از API رسمی Termux RUN_COMMAND، AlphaCode موجود روی گوشی را اجرا می‌کند.
+- پس از آماده‌شدن سرویس محلی AlphaCode، خودکار متصل می‌شود.
+- پیام و پاسخ در همین رابط چت نمایش داده می‌شوند.
+- هنگام پردازش، دکمه ارسال به توقف تبدیل می‌شود.
+- هیچ وب‌سایت عمومی یا سرور اینترنتی استفاده نمی‌شود؛ ارتباط فقط روی localhost گوشی است.
 
-- Bundles Vazirmatn Regular, Medium, and Bold locally in the APK; no internet download is needed at runtime.
-- Applies Vazirmatn as the app-wide Compose default font family.
-- Includes the SIL Open Font License 1.1 at `app/src/main/assets/OFL-Vazirmatn.txt`.
-- Font source: [Vazirmatn](https://github.com/rastikerdar/vazirmatn), version v33.003.
+## پیش‌نیاز یک‌باره
+1. در Termux فایل `~/.termux/termux.properties` باید شامل `allow-external-apps=true` باشد.
+2. در تنظیمات اندروید، مجوز **Run commands in Termux environment** را برای ChatUI فعال کنید.
+3. AlphaCode باید در مسیر `~/alphacode/alphacode` باشد و فرمان `./alphacode gui --web` را پشتیبانی کند.
 
-## Start AlphaCode from ChatUI-A73
+فرمان ثابت اجرا:
+`cd ~/alphacode && ./alphacode gui --web`
 
-The app can ask Termux to start the existing AlphaCode executable using Termux's official RUN_COMMAND interface. The user must tap the launch button and grant Termux command permission; this is not a hidden background launch.
+سرویس محلی فقط روی loopback گوشی در دسترس است. نصب کامپیوتر تغییری نمی‌کند.
+فونت Vazirmatn نیز داخل APK قرار دارد و برای فارسی به اینترنت نیاز ندارد.
 
-One-time Termux setup:
-
-1. In Termux, open the settings file:
-   ```sh
-   nano ~/.termux/termux.properties
-   ```
-2. Add this line, save, and exit:
-   ```properties
-   allow-external-apps=true
-   ```
-3. Reload settings:
-   ```sh
-   termux-reload-settings
-   ```
-4. In Android Settings, open **Apps → ChatUI-A73 → Permissions → Additional permissions** and allow **Run commands in Termux environment** (wording may vary).
-5. If Android does not bring the terminal to the foreground automatically, open Termux from the notification. The optional **Display over other apps** permission for Termux can help with Android's background-activity restrictions.
-
-The launcher expects the executable at:
-`/data/data/com.termux/files/home/alphacode/alphacode`
-
-It starts:
-```sh
-~/alphacode/alphacode gui --web
-```
-using the project directory entered in the app as its working directory. Keep Termux installed and do not move the AlphaCode executable from that path unless the app code is updated.
-
-## Connection
-
-- Default local bridge: `http://127.0.0.1:19731`.
-- The app reads the per-launch token from `GET /config`; the token is not stored in the app or repository.
-- Prompts are sent over AlphaCode's authenticated local WebSocket bridge.
-- The app only accepts loopback bridge addresses (`127.0.0.1` / `localhost`).
-
-## Important security and platform notes
-
-- Termux's `allow-external-apps=true` setting permits authorized external apps with the RUN_COMMAND permission to execute commands in Termux. Grant that permission only to apps you trust.
-- ChatUI-A73 exposes a fixed AlphaCode launch action; it does not provide a general shell-command editor.
-- Android may require the user to tap the Termux notification to show the terminal session.
-- The desktop AlphaCode installation is independent and is not modified.
-
-## Build
-
-GitHub Actions builds a debug APK and publishes it as the `ChatUI-A73-debug` artifact when the Android CI workflow succeeds.
+## ساخت
+GitHub Actions پس از push، APK آزمایشی را با نام `ChatUI-A73-debug` می‌سازد.
