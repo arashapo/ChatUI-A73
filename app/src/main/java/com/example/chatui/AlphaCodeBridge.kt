@@ -1,168 +1,157 @@
 package com.example.chatui
 
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import okhttp3.*
 import org.json.JSONObject
-import java.io.IOException
-import java.net.URLEncoder
-import java.util.UUID
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
-/** Connects the native chat UI to AlphaCode's loopback-only GUI protocol. */
+/**
+ * Runs AlphaCode's own one-shot "run" command through Termux RUN_COMMAND.
+ * There is no HTTP server, WebSocket, API bridge, or browser involved.
+ */
 class AlphaCodeBridge(
+    context: Context,
     private val onState: (String) -> Unit,
     private val onReply: (String, Boolean) -> Unit,
     private val onBusy: (Boolean) -> Unit
 ) {
+    private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
+    private val prefs = appContext.getSharedPreferences("alphacode_chat", Context.MODE_PRIVATE)
+
     private fun state(message: String) { main.post { onState(message) } }
-    private fun reply(message: String, streaming: Boolean) { main.post { onReply(message, streaming) } }
+    private fun reply(message: String) { main.post { onReply(message, false) } }
     private fun busy(value: Boolean) { main.post { onBusy(value) } }
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(3, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .build()
-    private var socket: WebSocket? = null
-    private var baseUrl = "http://127.0.0.1:19731"
-    private var workspace = ""
-    @Volatile private var connectGeneration = 0
+    @Volatile private var running = false
+    private var sessionId: String?
+        get() = prefs.getString("session_id", null)
+        set(value) { prefs.edit().putString("session_id", value).apply() }
 
-    /** Retries while the AlphaCode process started by Termux finishes booting. */
-    fun connect(serverUrl: String, workingDir: String) {
-        close()
-        baseUrl = serverUrl.trim().trimEnd('/')
-        workspace = workingDir.trim()
-        if (workspace.isBlank()) {
-            state("مسیر پوشه کاری خالی است.")
-            return
-        }
-        if (!baseUrl.startsWith("http://127.0.0.1:") && !baseUrl.startsWith("http://localhost:")) {
-            state("اتصال فقط از طریق همین گوشی مجاز است.")
-            return
-        }
-        val generation = ++connectGeneration
-        state("در حال انتظار برای آماده‌شدن AlphaCode در Termux…")
-        connectAttempt(generation, 1)
-    }
-
-    private fun connectAttempt(generation: Int, attempt: Int) {
-        if (generation != connectGeneration) return
-        val request = Request.Builder().url("$baseUrl/config").build()
-        client.newCall(request).enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                retryOrFail(generation, attempt)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                response.use {
-                    if (generation != connectGeneration) return
-                    if (!it.isSuccessful) {
-                        retryOrFail(generation, attempt)
-                        return
-                    }
-                    val token = try { JSONObject(it.body?.string().orEmpty()).optString("wsToken") }
-                    catch (_: Exception) { "" }
-                    if (token.isBlank()) {
-                        retryOrFail(generation, attempt)
-                        return
-                    }
-                    openSocket(generation, token)
-                }
-            }
-        })
-    }
-
-    private fun retryOrFail(generation: Int, attempt: Int) {
-        if (attempt >= 30) {
-            state("AlphaCode آماده نشد. اجرای آن در Termux را بررسی کنید.")
-            return
-        }
-        main.postDelayed({ connectAttempt(generation, attempt + 1) }, 1000)
-    }
-
-    private fun openSocket(generation: Int, token: String) {
-        val wsUrl = baseUrl.replaceFirst("http://", "ws://") +
-            "/ws?token=" + URLEncoder.encode(token, "UTF-8")
-        socket = client.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                if (generation != connectGeneration) {
-                    webSocket.close(1000, "Replaced")
-                    return
-                }
-                state("در حال اتصال به نشست AlphaCode…")
-                webSocket.send(JSONObject().put("action", "subscribe").put("working_dir", workspace).toString())
-            }
-
-            override fun onMessage(webSocket: WebSocket, text: String) {
+    init {
+        TermuxResultHandler.listener = { stdout, stderr, exitCode ->
+            running = false
+            busy(false)
+            val output = stdout.trim()
+            val error = stderr.trim()
+            if (output.isNotEmpty()) {
                 try {
-                    val data = JSONObject(text)
-                    when (data.optString("action")) {
-                        "subscribe" -> state(
-                            if (data.optBoolean("needs_workspace")) "پوشه کاری در AlphaCode معتبر نیست."
-                            else "AlphaCode متصل و آماده است."
-                        )
-                        "prompt" -> if (!data.optBoolean("ok", true)) {
-                            reply(data.optString("error", "ارسال پیام ناموفق بود."), false)
-                            busy(false)
-                        }
-                        "cancel" -> {
-                            if (!data.optBoolean("ok", false)) state(data.optString("error", "توقف ناموفق بود."))
-                            else if (data.optBoolean("cancelled")) state("درخواست توقف ارسال شد…")
-                        }
-                        "status" -> {
-                            busy(data.optBoolean("owned_busy"))
-                            val error = data.optString("owned_error")
-                            if (error.isNotBlank() && error != "null") reply(error, false)
-                            val answer = data.optString("live_reply")
-                            if (answer.isNotBlank() && answer != "null") reply(answer, data.optBoolean("owned_busy"))
-                            if (!data.optBoolean("owned_busy")) state("آماده")
-                        }
+                    val report = JSONObject(output)
+                    val returnedSession = report.optString("session_id")
+                    if (returnedSession.isNotBlank() && returnedSession != "null") {
+                        sessionId = returnedSession
                     }
-                } catch (_: Exception) { }
+                    val answer = report.optString("text")
+                    reply(if (answer.isNotBlank()) answer else output)
+                } catch (_: Exception) {
+                    reply(output)
+                }
+            } else if (error.isNotEmpty()) {
+                reply(error)
+            } else if (exitCode != 0) {
+                reply("اجرای AlphaCode با کد خطای $exitCode پایان یافت.")
+            } else {
+                reply("AlphaCode پاسخی برنگرداند.")
             }
+            state(if (exitCode == 0) "آماده" else "اجرای فرمان ناموفق بود.")
+        }
+    }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (generation == connectGeneration) state("ارتباط با AlphaCode قطع شد.")
-            }
+    fun connect() {
+        val installed = try {
+            appContext.packageManager.getPackageInfo("com.termux", 0)
+            true
+        } catch (_: Exception) { false }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (generation == connectGeneration) state("ارتباط با AlphaCode بسته شد.")
-            }
-        })
+        if (!installed) {
+            state("Termux روی گوشی نصب نیست.")
+            return
+        }
+        state("Termux آماده است؛ پیام خود را ارسال کنید.")
     }
 
     fun sendPrompt(prompt: String) {
-        val ws = socket ?: run { state("AlphaCode هنوز متصل نشده است."); return }
         val text = prompt.trim()
-        if (text.isEmpty()) return
-        val sent = ws.send(
-            JSONObject().put("action", "prompt")
-                .put("request_id", UUID.randomUUID().toString())
-                .put("session_id", "__companion__")
-                .put("prompt", text).toString()
+        if (text.isEmpty() || running) return
+
+        val termuxBinary = "/data/data/com.termux/files/usr/bin/bash"
+        val script = """
+            printf '%s\n' "$$" > "$HOME/.chatui-alphacode.pid"
+            if [ -n "$2" ]; then
+              exec "$HOME/alphacode/alphacode" --resume "$2" run --json "$1"
+            else
+              exec "$HOME/alphacode/alphacode" run --json "$1"
+            fi
+        """.trimIndent()
+
+        val args = arrayOf("-lc", script, "chatui", text, sessionId.orEmpty())
+        val requestCode = nextRequestId()
+        val resultIntent = Intent(appContext, TermuxResultService::class.java)
+        val pendingFlags = PendingIntent.FLAG_ONE_SHOT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val pendingIntent = PendingIntent.getService(
+            appContext, requestCode, resultIntent, pendingFlags
         )
-        if (sent) {
+
+        val intent = Intent().apply {
+            component = ComponentName("com.termux", "com.termux.app.RunCommandService")
+            action = "com.termux.RUN_COMMAND"
+            putExtra("com.termux.RUN_COMMAND_PATH", termuxBinary)
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", args)
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", pendingIntent)
+            putExtra("com.termux.RUN_COMMAND_LABEL", "ChatUI - AlphaCode")
+        }
+
+        try {
+            running = true
             busy(true)
-            state("AlphaCode در حال پاسخ‌گویی است…")
-        } else state("ارسال پیام انجام نشد؛ اتصال را بررسی کنید.")
+            state("در حال اجرای AlphaCode در Termux…")
+            appContext.startService(intent)
+        } catch (e: SecurityException) {
+            running = false
+            busy(false)
+            state("مجوز RUN_COMMAND برای ChatUI در تنظیمات اندروید فعال نیست.")
+        } catch (e: Exception) {
+            running = false
+            busy(false)
+            state("اجرای فرمان در Termux ناموفق بود: ${e.message.orEmpty()}")
+        }
     }
 
     fun cancel() {
-        val ws = socket ?: run { state("اتصال برقرار نیست."); return }
-        if (ws.send(JSONObject().put("action", "cancel").put("session_id", "__companion__").toString())) {
-            state("درخواست توقف ارسال شد…")
-        } else state("ارسال فرمان توقف ناموفق بود.")
-    }
-
-    fun pollStatus() {
-        socket?.send(JSONObject().put("action", "status").put("session_id", "__companion__").toString())
+        if (!running) return
+        val intent = Intent().apply {
+            component = ComponentName("com.termux", "com.termux.app.RunCommandService")
+            action = "com.termux.RUN_COMMAND"
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+            putExtra(
+                "com.termux.RUN_COMMAND_ARGUMENTS",
+                arrayOf("-lc", "p=\"\$HOME/.chatui-alphacode.pid\"; [ -s \"\$p\" ] && kill -INT \"\$(cat \"\$p\")\"")
+            )
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+        }
+        try {
+            appContext.startService(intent)
+            state("درخواست توقف به AlphaCode ارسال شد…")
+        } catch (_: Exception) {
+            state("ارسال فرمان توقف به Termux ناموفق بود.")
+        }
     }
 
     fun close() {
-        connectGeneration++
-        socket?.close(1000, "ChatUI closed")
-        socket = null
+        TermuxResultHandler.listener = null
+    }
+
+    companion object {
+        private val ids = AtomicInteger(1200)
+        private fun nextRequestId(): Int = ids.incrementAndGet()
     }
 }
