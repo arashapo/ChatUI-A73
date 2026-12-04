@@ -18,8 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.chatui.AlphaCodeBridge
-import com.example.chatui.TermuxLauncher
-import kotlinx.coroutines.delay
 
 private data class ChatMessage(val user: Boolean, val text: String)
 
@@ -31,41 +29,26 @@ fun AppRoot(dark: Boolean = true) {
 @Composable
 fun ChatScreen() {
     val context = LocalContext.current
-    val workspace = "/data/data/com.termux/files/home"
     var input by remember { mutableStateOf("") }
     var isBusy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("در حال راه‌اندازی AlphaCode در Termux…") }
+    var status by remember { mutableStateOf("در حال بررسی Termux…") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val chatListState = rememberLazyListState()
     val bridge = remember {
         AlphaCodeBridge(
+            context = context,
             onState = { status = it },
             onBusy = { isBusy = it },
-            onReply = { text, _ ->
-                val last = messages.lastOrNull()
-                if (last != null && !last.user) messages[messages.lastIndex] = ChatMessage(false, text)
-                else messages.add(ChatMessage(false, text))
-            }
+            onReply = { text, _ -> messages.add(ChatMessage(false, text)) }
         )
     }
 
-    DisposableEffect(Unit) { onDispose { bridge.close() } }
+    DisposableEffect(bridge) { onDispose { bridge.close() } }
 
-    LaunchedEffect(Unit) {
-        val launchError = TermuxLauncher.startAlphaCode(context)
-        if (launchError != null) status = launchError
-        else bridge.connect("http://127.0.0.1:19731", workspace)
-    }
+    LaunchedEffect(Unit) { bridge.connect() }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
+    LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.lastIndex)
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1200)
-            bridge.pollStatus()
-        }
     }
 
     val bg = Color(0xFF101116)
