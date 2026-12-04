@@ -117,10 +117,12 @@ class AlphaCodeBridge(
             running = false
             busy(false)
             state("مجوز RUN_COMMAND برای ChatUI در تنظیمات اندروید فعال نیست.")
+            reply("مجوز اجرای فرمان Termux به ChatUI داده نشده است. از تنظیمات گوشی، مجوز «Run commands in Termux environment» را برای ChatUI فعال کنید.")
         } catch (e: Exception) {
             running = false
             busy(false)
             state("اجرای فرمان در Termux ناموفق بود: ${e.message.orEmpty()}")
+            reply("اجرای فرمان در Termux ناموفق بود: ${e.message.orEmpty()}")
         }
     }
 
